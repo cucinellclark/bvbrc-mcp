@@ -269,3 +269,139 @@ async def test_request_sends_the_token_and_maps_errors(monkeypatch):
     with pytest.raises(modpipe.ModpipeError) as e:
         await REAL_REQUEST(CONFIG, "POST", "/api/validate", {})
     assert e.value.error_type == "API_ERROR" and "HTTP 400" in str(e.value)
+
+
+# --- saved services: list, describe, run (Copilot phase C) --------------------------------------
+
+USER_TOKEN = "un=u@patricbrc.org|tokenid=x|sig=y"
+RUN_CFG = SimpleNamespace(modpipe_url="http://modpipe.test", bvbrc_auth_token=USER_TOKEN,
+                          session_id="sess1", workspace_path="/u@patricbrc.org/home")
+ROOT = "/u@patricbrc.org/home/services"
+SERVICE_DOC = {
+    "schema": "modpipe/service/v1", "id": "asm", "label": "Assembly compare", "version": 2,
+    "description": "d", "updated": "2026-12-01T10:00:00", "chat_session_id": "sess1",
+    "form": {"inputs": [{"input": "reads", "label": "Reads"}],
+             "options": [{"key": "asm.params.mode", "label": "Mode", "default": "isolate"}],
+             "optional_steps": []},
+    "pipeline": PIPELINE,
+}
+
+
+def _fake_ws(monkeypatch, docs, hidden=()):
+    """docs: {folder: service.json}; hidden folders hold deleted.json."""
+    calls = []
+
+    async def fake_ws(config, method, params):
+        calls.append((method, params))
+        if method == "Workspace.ls":
+            out = {}
+            for p in params["paths"]:
+                if p == ROOT:
+                    out[p] = [[f.rsplit("/", 1)[-1], "folder"] for f in list(docs) + list(hidden)]
+                elif p in docs or p in hidden:
+                    out[p] = [["service.json", "json"]] + ([["deleted.json", "json"]] if p in hidden else [])
+                else:                       # the real service fails the whole call for a missing path
+                    raise modpipe.ModpipeError("not found", "NOT_FOUND")
+            return out
+        if method == "Workspace.get":
+            return [[["service.json"], json.dumps(docs[o.rsplit("/", 1)[0]])] for o in params["objects"]]
+        raise AssertionError(method)
+
+    monkeypatch.setattr(modpipe, "_ws", fake_ws)
+    return calls
+
+
+async def test_list_services_puts_this_chat_first_and_skips_deleted(monkeypatch):
+    other = {**SERVICE_DOC, "label": "Other", "chat_session_id": "elsewhere", "updated": "2026-12-01T12:00:00"}
+    _fake_ws(monkeypatch, {f"{ROOT}/asm": SERVICE_DOC, f"{ROOT}/other": other}, hidden=[f"{ROOT}/gone"])
+    r = await modpipe.modpipe_list_services(config=RUN_CFG)
+    assert [s["label"] for s in r["services"]] == ["Assembly compare", "Other"]
+    assert r["services"][0]["saved_from_this_chat"] and not r["services"][1]["saved_from_this_chat"]
+    assert r["services"][0]["steps"] == "trim:fastp -> asm:spades"
+
+
+async def test_list_services_without_a_folder_or_a_user(monkeypatch):
+    async def missing(config, method, params):
+        raise modpipe.ModpipeError("not found", "NOT_FOUND")
+    monkeypatch.setattr(modpipe, "_ws", missing)
+    assert (await modpipe.modpipe_list_services(config=RUN_CFG))["count"] == 0
+    r = await modpipe.modpipe_list_services(config=SimpleNamespace(modpipe_url="x", bvbrc_auth_token=None))
+    assert r["errorType"] == "NO_USER"
+
+
+async def test_describe_service_gives_kinds_shapes_and_option_specs(monkeypatch, _fake_api):
+    _fake_ws(monkeypatch, {f"{ROOT}/asm": SERVICE_DOC})
+    real = modpipe._request
+
+    async def req(config, method, path, body=None, timeout=None):
+        if path.startswith("/api/source_options"):
+            assert "type=reads.short.paired" in path
+            return [{"kind": "paired_end_libs", "label": "Paired"}, {"kind": "srr_ids", "label": "SRA"}]
+        return await real(config, method, path, body)
+    monkeypatch.setattr(modpipe, "_request", req)
+    r = await modpipe.modpipe_describe_service(f"{ROOT}/asm/", config=RUN_CFG)
+    assert r["version"] == 2 and r["path"] == f"{ROOT}/asm"
+    kinds = {k["kind"]: k["shape"] for k in r["inputs"][0]["accepts"]}
+    assert '"read1"' in kinds["paired_end_libs"] and '"srr_ids"' in kinds["srr_ids"]
+    assert r["options"][0]["enum"] == ["isolate", "meta"] and r["options"][0]["default"] == "isolate"
+
+
+async def test_describe_service_unknown_path(monkeypatch):
+    _fake_ws(monkeypatch, {})
+    r = await modpipe.modpipe_describe_service(f"{ROOT}/nope", config=RUN_CFG)
+    assert r["errorType"] == "NOT_FOUND"
+
+
+def test_run_body_writes_to_the_chat_folder_and_needs_a_version():
+    doc = {**SERVICE_DOC, "path": f"{ROOT}/asm"}
+    body = modpipe.run_body({"version": 2, "inputs": {"reads": {"srr_ids": ["SRR1"]}}}, RUN_CFG, doc)
+    assert body["service"] == {"path": f"{ROOT}/asm", "version": 2}
+    assert body["output_path"] == "/u@patricbrc.org/home/chats/sess1"
+    assert body["output_file"] == "Assembly compare"
+    with pytest.raises(modpipe.ModpipeError):
+        modpipe.run_body({"inputs": {}}, RUN_CFG, doc)
+    with pytest.raises(modpipe.ModpipeError):
+        modpipe.run_body({"version": 2, "run_name": "a/b"}, RUN_CFG, doc)
+
+
+async def test_plan_run_previews_and_summarizes(monkeypatch):
+    _fake_ws(monkeypatch, {f"{ROOT}/asm": SERVICE_DOC})
+    sent = {}
+
+    async def req(config, method, path, body=None, timeout=None):
+        sent[path] = body
+        return {"ok": True, "errors": [], "warnings": [], "resources": {"cpu": 16, "memory_gb": 64, "runtime": "15h00m"}}
+    monkeypatch.setattr(modpipe, "_request", req)
+    args = {"path": f"{ROOT}/asm", "version": 2, "run_name": "trial",
+            "inputs": {"reads": {"paired_end_libs": [{"read1": "/u/r/S1_R1.fq", "read2": "/u/r/S1_R2.fq", "sample_id": "S1"}]}}}
+    err, summary = await modpipe.plan_run(args, RUN_CFG)
+    assert err is None
+    assert "Run service 'Assembly compare' (version 2) on reads: 1 read pair (S1)" in summary
+    assert "/u@patricbrc.org/home/chats/sess1/trial" in summary and "16 CPU" in summary
+    assert sent["/api/services/preview"] == {"service": {"path": f"{ROOT}/asm", "version": 2},
+                                             "inputs": args["inputs"], "options": {}}
+
+
+async def test_plan_run_turns_a_failing_preview_into_an_error(monkeypatch):
+    _fake_ws(monkeypatch, {f"{ROOT}/asm": SERVICE_DOC})
+
+    async def req(config, method, path, body=None, timeout=None):
+        return {"ok": False, "errors": ["inputs.reads: needs a source object"], "warnings": []}
+    monkeypatch.setattr(modpipe, "_request", req)
+    err, summary = await modpipe.plan_run({"path": f"{ROOT}/asm", "version": 2, "inputs": {}}, RUN_CFG)
+    assert summary is None and "would not pass" in err["error"] and err["errors"]
+
+
+async def test_run_service_submits_and_returns_the_gowe_submission(monkeypatch):
+    _fake_ws(monkeypatch, {f"{ROOT}/asm": SERVICE_DOC})
+    sent = {}
+
+    async def req(config, method, path, body=None, timeout=None):
+        sent["path"], sent["body"], sent["timeout"] = path, body, timeout
+        return {"job": {"id": "j1", "gowe_submission": "sub_9", "gowe_workflow": "wf_9", "warnings": []}}
+    monkeypatch.setattr(modpipe, "_request", req)
+    r = await modpipe.modpipe_run_service(f"{ROOT}/asm", 2, {"reads": {"srr_ids": ["SRR1"]}}, run_name="t1", config=RUN_CFG)
+    assert sent["path"] == "/api/submit" and sent["timeout"] == modpipe.SUBMIT_TIMEOUT_SECONDS
+    assert sent["body"]["output_path"] == "/u@patricbrc.org/home/chats/sess1" and sent["body"]["output_file"] == "t1"
+    assert r["submitted"] and r["submission_id"] == "sub_9" and r["workflow_id"] == "wf_9"
+    assert r["output_path"] == "/u@patricbrc.org/home/chats/sess1/t1"
