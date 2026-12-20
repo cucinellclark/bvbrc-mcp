@@ -81,6 +81,18 @@ RECIPES: Dict[str, Dict[str, Any]] = {
         "fields": [("x", "number", False, False), ("y", "number", True, True)],
         "options": {"logY": ("boolean",)},
     },
+    "heatmap": {
+        "label": "Heatmap",
+        "use": "a grid of colored cells, one row per 'label' (genes x samples, taxa x samples). "
+               "Wide table: 'values' are the numeric columns (leave out for all of them, up to 40). "
+               "Long table: 'group' is the column whose values become the grid's columns and the "
+               "first 'values' column fills the cells. Option scale: value | log | row (each row "
+               "compared with its own average, for expression across samples).",
+        "fields": [("label", "any", True, False), ("values", "number", False, True),
+                   ("group", "any", False, False)],
+        "max_columns": {"values": 40},
+        "options": {"scale": ("choice", ["value", "log", "row"]), "top": ("number", 2, 200)},
+    },
 }
 
 
@@ -155,9 +167,10 @@ def check_spec(chart: str, columns: Any, options: Any, title: Any,
         if not multiple and len(names) > 1:
             errors.append(f"'{key}' takes one column, not a list.")
             names = names[:1]
-        if len(names) > MAX_COLUMNS_PER_FIELD:
-            errors.append(f"'{key}' takes at most {MAX_COLUMNS_PER_FIELD} columns.")
-            names = names[:MAX_COLUMNS_PER_FIELD]
+        limit = (recipe.get("max_columns") or {}).get(key, MAX_COLUMNS_PER_FIELD)
+        if len(names) > limit:
+            errors.append(f"'{key}' takes at most {limit} columns.")
+            names = names[:limit]
         found: List[str] = []
         for name in names:
             col = _find_column(name, known)

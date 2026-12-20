@@ -494,6 +494,104 @@ GENERAL_RULES = [
 
 
 # ---------------------------------------------------------------------------
+# Chart presets
+# ---------------------------------------------------------------------------
+#
+# Ready-made visualize_file calls for outputs whose columns we know. Only files
+# with a header row we have seen in real jobs (the survey in viz_research/ in
+# the docs repo, 2026-12-08, and the read_first notes above), or headerless
+# files whose column order is fixed by the tool that writes them. A preset the
+# file does not fit is refused by visualize_file with the real columns listed,
+# so a stale preset cannot draw a wrong chart.
+#
+# Charts have no row filter: files that mix levels in one table (a Kraken
+# report holds every rank) have no preset.
+
+SERVICE_CHARTS: dict[str, list[dict[str, Any]]] = {
+    "RNASeq": [
+        {
+            "file": f"{OF}/<contrast>.deseq2.tsv",
+            "shows": "which genes changed, and how strongly, for one contrast",
+            "chart": "volcano",
+            "columns": {"fc": "log2FoldChange", "p": "padj", "label": "Gene_Name"},
+        },
+        {
+            "file": f"{OF}/tpm_counts_matrix.tsv",
+            "shows": "expression of the most variable genes across samples (replicates should look alike)",
+            "chart": "heatmap",
+            "columns": {"label": "Gene_Id"},
+            "options": {"scale": "row", "top": 50},
+        },
+    ],
+    "TaxonomicClassification": [
+        {
+            "file": f"{OF}/<sample>/bracken_output/<sample>_bracken_output.txt",
+            "shows": "the most abundant species in one sample (estimated reads)",
+            "chart": "bar",
+            "columns": {"label": "name", "value": "new_est_reads"},
+            "options": {"top": 20},
+        },
+    ],
+    "MetagenomicReadMapping": [
+        {
+            "file": f"{OF}/kma.res",
+            "shows": "read depth of each template that was hit",
+            "chart": "bar",
+            "columns": {"label": "Template", "value": "Depth"},
+            "options": {"top": 20},
+        },
+        {
+            "file": f"{OF}/kma.res",
+            "shows": "how much of each template is covered against how well it matches",
+            "chart": "scatter",
+            "columns": {"x": "Template_Coverage", "y": "Template_Identity", "color": "Depth", "label": "Template"},
+        },
+    ],
+    "Variation": [
+        {
+            "file": f"{OF}/all.var.tsv",
+            "shows": "number of variants of each type",
+            "chart": "bar",
+            "columns": {"label": "Type"},
+        },
+        {
+            "file": f"{OF}/all.var.tsv",
+            "shows": "variant allele fractions (a peak well below 1 suggests a mixed population)",
+            "chart": "histogram",
+            "columns": {"value": "Var_frac"},
+            "options": {"bins": 20},
+        },
+    ],
+    "CodonTree": [
+        {
+            "file": f"{OF}/detail_files/{NAME}.genesPerGenome.txt",
+            "shows": "single-copy genes each genome contributed (incomplete genomes stand out)",
+            "chart": "bar",
+            "columns": {"label": "Genome", "value": "SingleCopy"},
+            "options": {"top": 60},
+        },
+    ],
+    "Homology": [
+        {
+            "file": f"{OF}/blast_out.txt",
+            "shows": "percent identity of the hits (no header row: column_3 is pident)",
+            "chart": "histogram",
+            "columns": {"value": "column_3"},
+            "options": {"bins": 20},
+        },
+    ],
+}
+
+CHARTS_NOTE = (
+    "Ready-made charts for this service. When the user asks for a plot, or one of these shows the "
+    "main result better than a table, call visualize_file(path=<the resolved file>, chart, columns, "
+    "options) and put its chart_url in the answer as a markdown link. At most two charts per answer. "
+    "If visualize_file refuses a column, use its available_columns. Do not describe what a chart "
+    "shows beyond numbers you read with summarize_file."
+)
+
+
+# ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
@@ -502,7 +600,8 @@ def get_expected_outputs(service_name: str) -> dict[str, Any]:
     """Return what to read, what to avoid and how to judge one service's outputs.
 
     Keys: service_name, known, verified, read_first {template: what it holds},
-    avoid {template: why}, checks [...], next_steps [...], general_rules [...].
+    avoid {template: why}, checks [...], next_steps [...], general_rules [...],
+    and charts [...] (ready-made visualize_file calls) where we have them.
     Templates use ${output_folder} = ${params.output_path}/.${params.output_file}.
     """
     entry = SERVICE_KNOWLEDGE.get(service_name)
@@ -516,7 +615,7 @@ def get_expected_outputs(service_name: str) -> dict[str, Any]:
             ),
             "general_rules": GENERAL_RULES,
         }
-    return {
+    out = {
         "service_name": service_name,
         "known": True,
         "verified": entry["verified"],
@@ -526,6 +625,11 @@ def get_expected_outputs(service_name: str) -> dict[str, Any]:
         "checks": entry["checks"],
         "next_steps": entry["next_steps"],
     }
+    charts = SERVICE_CHARTS.get(service_name)
+    if charts:
+        out["charts"] = charts
+        out["charts_note"] = CHARTS_NOTE
+    return out
 
 
 def resolve_output_path(template: str, output_path: str, output_file: str) -> str:

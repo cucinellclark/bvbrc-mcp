@@ -1585,7 +1585,8 @@ VISUALIZE_FILE = {
             "table and that every column exists and has the right type, and "
             "it saves nothing. Charts: bar (ranked bars), stacked_bar, "
             "histogram, box, scatter, volcano (differential expression), "
-            "line (coverage / values along a position). Column names come "
+            "line (coverage / values along a position), heatmap (genes x "
+            "samples, taxa x samples). Column names come "
             "from summarize_file or from this tool's available_columns; a "
             "table with no header row has columns column_1, column_2, ... "
             "With only path, the website picks a chart from the columns and "
@@ -1600,7 +1601,7 @@ VISUALIZE_FILE = {
                 },
                 "chart": {
                     "type": "string",
-                    "enum": ["bar", "stacked_bar", "histogram", "box", "scatter", "volcano", "line"],
+                    "enum": ["bar", "stacked_bar", "histogram", "box", "scatter", "volcano", "line", "heatmap"],
                     "description": "The chart to draw. Leave out to let the website choose.",
                 },
                 "columns": {
@@ -1613,7 +1614,10 @@ VISUALIZE_FILE = {
                         "histogram: value. box: value, group (optional). "
                         "scatter: x, y, color (optional), label (optional). "
                         "volcano: fc (log fold change), p (P value), label (optional). "
-                        "line: x (optional: row number without it), y (list of numeric columns)."
+                        "line: x (optional: row number without it), y (list of numeric columns). "
+                        "heatmap: label (row names), values (list of numeric columns; optional: all "
+                        "numeric columns without it), group (optional: for a long table, the column "
+                        "whose values become the grid's columns)."
                     ),
                 },
                 "options": {
@@ -1621,7 +1625,8 @@ VISUALIZE_FILE = {
                     "description": (
                         "Optional settings, by chart. bar: agg (sum | mean | max | count), top. "
                         "stacked_bar: top, normalize (true = percent). histogram: bins, logY. "
-                        "box: top. scatter: logX, logY. volcano: fcCut, pCut. line: logY."
+                        "box: top. scatter: logX, logY. volcano: fcCut, pCut. line: logY. "
+                        "heatmap: scale (value | log | row), top (rows shown)."
                     ),
                 },
                 "title": {
