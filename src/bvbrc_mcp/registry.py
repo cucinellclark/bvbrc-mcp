@@ -34,6 +34,7 @@ from bvbrc_mcp.tools.samples import list_samples
 from bvbrc_mcp.tools.schemas import ALL_TOOL_SCHEMAS
 from bvbrc_mcp.tools.similar_genome import find_similar_genomes
 from bvbrc_mcp.tools.sra import get_sra_metadata
+from bvbrc_mcp.tools.visualize import visualize_file
 from bvbrc_mcp.tools.workspace import get_file_metadata, read_file_preview, workspace_browse
 
 TOOL_DISPATCH: Dict[str, Callable[..., Awaitable[Dict[str, Any]]]] = {
@@ -47,6 +48,7 @@ TOOL_DISPATCH: Dict[str, Callable[..., Awaitable[Dict[str, Any]]]] = {
     "read_file_preview": read_file_preview,
     "search_file": search_file,
     "summarize_file": summarize_file,
+    "visualize_file": visualize_file,
     "list_samples": list_samples,
     "list_gowe_workflows": list_gowe_workflows,
     "get_workflow_inputs": get_workflow_inputs,
@@ -76,6 +78,7 @@ TOOL_TIMEOUT_OVERRIDES: Dict[str, float] = {
     "find_similar_genomes": 120.0,
     "search_file": 90.0,  # streams up to 25 MB from the workspace
     "summarize_file": 90.0,  # same scan
+    "visualize_file": 90.0,  # runs summarize_file
     "rerun_jobs": 90.0,  # recursive listing + query_tasks + workflow catalog
     "list_samples": 60.0,  # one folder listing of up to 500 items
     "prepare_batch": 90.0,  # workflow inputs + up to 10 GoWe dry runs

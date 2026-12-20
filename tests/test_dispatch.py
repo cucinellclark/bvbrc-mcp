@@ -71,7 +71,7 @@ async def test_timeout_is_reported():
 def test_tool_list_matches_the_schemas():
     names = [s["function"]["name"] for s in ALL_TOOL_SCHEMAS]
     assert [t.name for t in TOOLS] == names
-    assert len(names) == len(set(names)) == 29
+    assert len(names) == len(set(names)) == 30
     assert set(TOOLS_BY_NAME) == set(names)
     assert {t.name for t in TOOLS if t.side_effect} == SIDE_EFFECT_TOOLS == {
         "submit_gowe_job", "create_group", "edit_group"}

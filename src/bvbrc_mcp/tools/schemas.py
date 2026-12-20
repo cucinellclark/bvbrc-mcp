@@ -1,8 +1,8 @@
 """JSON schemas (OpenAI function-calling form) for every BV-BRC tool.
 
-29 tools:
+30 tools:
   Data:      search_data, facet_query, probe_data, list_collections, get_collection_fields
-  Workspace: workspace_browse, get_file_metadata, read_file_preview, search_file, summarize_file,
+  Workspace: workspace_browse, get_file_metadata, read_file_preview, search_file, summarize_file, visualize_file,
              list_samples
   GoWe:      list_gowe_workflows, get_workflow_inputs, submit_gowe_job, rerun_jobs, prepare_batch
   Groups:    create_group, edit_group, list_groups, get_group_ids
@@ -1570,6 +1570,70 @@ SUMMARIZE_FILE = {
     },
 }
 
+VISUALIZE_FILE = {
+    "type": "function",
+    "function": {
+        "name": "visualize_file",
+        "description": (
+            "Make a chart from one workspace table file (tsv, csv, "
+            "tab-separated tool output, up to 10 MB). Returns chart_url: put "
+            "it in the answer as a markdown link and the chat draws the chart "
+            "under it; the link opens the chart editor, where the user can "
+            "change the chart and save it. Use it when the user asks to plot, "
+            "chart, graph or visualize a file, or when a picture answers "
+            "better than a list of numbers. It checks that the file is a "
+            "table and that every column exists and has the right type, and "
+            "it saves nothing. Charts: bar (ranked bars), stacked_bar, "
+            "histogram, box, scatter, volcano (differential expression), "
+            "line (coverage / values along a position). Column names come "
+            "from summarize_file or from this tool's available_columns; a "
+            "table with no header row has columns column_1, column_2, ... "
+            "With only path, the website picks a chart from the columns and "
+            "the result lists available_columns and what each chart needs."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Full workspace path to the table file.",
+                },
+                "chart": {
+                    "type": "string",
+                    "enum": ["bar", "stacked_bar", "histogram", "box", "scatter", "volcano", "line"],
+                    "description": "The chart to draw. Leave out to let the website choose.",
+                },
+                "columns": {
+                    "type": "object",
+                    "description": (
+                        "Which column plays which role, by chart. "
+                        "bar: label, value (optional: counts rows without it). "
+                        "stacked_bar: label, values (list of numeric columns), group (optional: "
+                        "splits one values column). "
+                        "histogram: value. box: value, group (optional). "
+                        "scatter: x, y, color (optional), label (optional). "
+                        "volcano: fc (log fold change), p (P value), label (optional). "
+                        "line: x (optional: row number without it), y (list of numeric columns)."
+                    ),
+                },
+                "options": {
+                    "type": "object",
+                    "description": (
+                        "Optional settings, by chart. bar: agg (sum | mean | max | count), top. "
+                        "stacked_bar: top, normalize (true = percent). histogram: bins, logY. "
+                        "box: top. scatter: logX, logY. volcano: fcCut, pCut. line: logY."
+                    ),
+                },
+                "title": {
+                    "type": "string",
+                    "description": "Chart title. Leave out for '<Chart> of <file name>'.",
+                },
+            },
+            "required": ["path"],
+        },
+    },
+}
+
 # ===================================================================
 # MASTER LISTS
 # ===================================================================
@@ -1588,6 +1652,7 @@ ALL_TOOL_SCHEMAS: list[dict] = [
     READ_FILE_PREVIEW,
     SEARCH_FILE,
     SUMMARIZE_FILE,
+    VISUALIZE_FILE,
     LIST_SAMPLES,
     # GoWe
     LIST_GOWE_WORKFLOWS,
