@@ -81,7 +81,7 @@ These are exact-match locations, so they do not touch the rest of the site's
 
 ```bash
 H=/path/to/bvbrc-mcp-deploy
-python3.11 -m venv $H/venv && $H/venv/bin/pip install "bvbrc-mcp[server] @ git+https://github.com/cucinellclark/bvbrc-mcp@<tag>"
+python3.11 -m venv $H/venv && $H/venv/bin/pip install "bvbrc-mcp[server] @ git+https://github.com/BV-BRC/BV-BRC-MCP@<tag>"
 cp config.example.json $H/config.json      # edit gowe_url, public_url, port
 openssl rand -hex 32 > $H/jwt.key && chmod 600 $H/jwt.key
 mkdir -p $H/logs $H/data
