@@ -29,6 +29,9 @@ MAX_FILE_BYTES = 10 * 1024 * 1024   # the browser reads the whole file
 MAX_COLUMNS_PER_FIELD = 8
 SPEC_VERSION = 1
 
+# The order of names; every chart but 'bar' keeps the file's order unless asked.
+SORT = ("choice", ["largest", "smallest", "file", "name"])
+
 # field: (key, kind, required, multiple); kind "number" needs a numeric column.
 # option: key -> ("number", min, max) | ("boolean",) | ("choice", [values])
 RECIPES: Dict[str, Dict[str, Any]] = {
@@ -37,7 +40,8 @@ RECIPES: Dict[str, Dict[str, Any]] = {
         "use": "one bar per name, largest first (top taxa, counts per category). "
                "Without 'value' it counts rows per name.",
         "fields": [("label", "any", True, False), ("value", "number", False, False)],
-        "options": {"agg": ("choice", ["sum", "mean", "max", "count"]), "top": ("number", 1, 200)},
+        "options": {"agg": ("choice", ["sum", "mean", "max", "count"]), "top": ("number", 1, 200),
+                    "sort": SORT},
     },
     "stacked_bar": {
         "label": "Stacked bars",
@@ -45,7 +49,7 @@ RECIPES: Dict[str, Dict[str, Any]] = {
                "'values' columns, or one 'values' column split by a 'group' column.",
         "fields": [("label", "any", True, False), ("values", "number", True, True),
                    ("group", "any", False, False)],
-        "options": {"top": ("number", 1, 100), "normalize": ("boolean",)},
+        "options": {"top": ("number", 1, 100), "normalize": ("boolean",), "sort": SORT},
     },
     "histogram": {
         "label": "Histogram",
@@ -57,7 +61,7 @@ RECIPES: Dict[str, Dict[str, Any]] = {
         "label": "Box plot",
         "use": "the spread of one numeric column, one box per value of 'group' when given.",
         "fields": [("value", "number", True, False), ("group", "any", False, False)],
-        "options": {"top": ("number", 1, 60)},
+        "options": {"top": ("number", 1, 60), "sort": SORT},
     },
     "scatter": {
         "label": "Scatter plot",
@@ -91,7 +95,8 @@ RECIPES: Dict[str, Dict[str, Any]] = {
         "fields": [("label", "any", True, False), ("values", "number", False, True),
                    ("group", "any", False, False)],
         "max_columns": {"values": 40},
-        "options": {"scale": ("choice", ["value", "log", "row"]), "top": ("number", 2, 200)},
+        "options": {"scale": ("choice", ["value", "log", "row"]), "top": ("number", 2, 200),
+                    "sort": SORT},
     },
 }
 

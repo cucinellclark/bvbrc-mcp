@@ -1626,7 +1626,9 @@ VISUALIZE_FILE = {
                         "Optional settings, by chart. bar: agg (sum | mean | max | count), top. "
                         "stacked_bar: top, normalize (true = percent). histogram: bins, logY. "
                         "box: top. scatter: logX, logY. volcano: fcCut, pCut. line: logY. "
-                        "heatmap: scale (value | log | row), top (rows shown)."
+                        "heatmap: scale (value | log | row), top (rows shown). "
+                        "bar, stacked_bar, box, heatmap: sort (largest | smallest | file | name; "
+                        "bar starts with largest, the others with file order)."
                     ),
                 },
                 "title": {
